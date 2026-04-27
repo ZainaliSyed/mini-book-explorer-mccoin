@@ -13,20 +13,17 @@ narrow Zustand selectors, defensive UI states, and accessible components.
 
 ## 2. Demo
 
-Place GIFs / screenshots here when you record them.
+### Walkthrough Video
 
-```
-docs/
-├── home.gif       # Home screen, search & pagination
-├── detail.png     # Book detail screen
-└── bookmarks.gif  # Toggling and persisting bookmarks
-```
+[Watch the Loom demo](https://www.loom.com/share/ad28457eba10458ea2c318045d4260ce)
 
-```md
-![Home](./docs/home.gif)
-![Detail](./docs/detail.png)
-![Bookmarks](./docs/bookmarks.gif)
-```
+### Screenshots
+
+<p align="center">
+  <img src="./docs/screenshots/home.png" alt="Home screen with search and book list" width="260" />
+  <img src="./docs/screenshots/detail.png" alt="Book detail screen with bookmark state" width="260" />
+  <img src="./docs/screenshots/no-results.png" alt="No-results state for unmatched query" width="260" />
+</p>
 
 ## 3. Tech Stack
 

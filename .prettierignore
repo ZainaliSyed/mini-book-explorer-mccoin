@@ -1,0 +1,7 @@
+node_modules
+android
+ios
+coverage
+*.lock
+yarn.lock
+package-lock.json

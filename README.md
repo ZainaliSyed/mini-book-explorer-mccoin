@@ -1,97 +1,281 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Mini Book Explorer
 
-# Getting Started
+## 1. Overview
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+Mini Book Explorer is a small, production-grade React Native app that lets you
+search the [Open Library](https://openlibrary.org/) catalogue, browse paginated
+results with pull-to-refresh, dive into a detail view for each book, and
+bookmark favourites that survive an app kill/relaunch.
 
-## Step 1: Start Metro
+It was built as a take-home assessment, but treated like a real product:
+strict TypeScript, feature-first architecture, dedicated networking layer,
+narrow Zustand selectors, defensive UI states, and accessible components.
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## 2. Demo
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+Place GIFs / screenshots here when you record them.
 
-```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+```
+docs/
+├── home.gif       # Home screen, search & pagination
+├── detail.png     # Book detail screen
+└── bookmarks.gif  # Toggling and persisting bookmarks
 ```
 
-## Step 2: Build and run your app
+```md
+![Home](./docs/home.gif)
+![Detail](./docs/detail.png)
+![Bookmarks](./docs/bookmarks.gif)
+```
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+## 3. Tech Stack
 
-### Android
+| Library                                     | Version     | Why                                                                      |
+| ------------------------------------------- | ----------- | ------------------------------------------------------------------------ |
+| `react-native`                              | `0.85.0`    | Latest stable, New Architecture, Hermes V1.                              |
+| `react`                                     | `19.2.x`    | Required by RN 0.85.                                                     |
+| `typescript`                                | `^5.8.x`    | `strict` + `noUncheckedIndexedAccess` for senior-level type safety.      |
+| `@react-navigation/native`                  | `^7.x`      | The de-facto standard for navigation in RN.                              |
+| `@react-navigation/native-stack`            | `^7.x`      | Native iOS/Android stack — better perf and gestures than the JS stack.   |
+| `react-native-screens`                      | `^4.x`      | Required by native-stack; reduces memory and improves transitions.       |
+| `react-native-safe-area-context`            | `^5.x`      | Reliable safe-area insets across notches/dynamic islands.                |
+| `react-native-gesture-handler`              | `^2.x`      | Native gesture system used by navigation transitions.                    |
+| `zustand`                                   | `^5.x`      | Tiny, ergonomic state container with first-class TypeScript & persist.   |
+| `axios`                                     | `^1.7.x`    | Mature HTTP client with interceptors and `AbortController` support.      |
+| `@react-native-async-storage/async-storage` | `^2.x`      | The standard async key-value store on RN.                                |
+| `react-native-vector-icons`                 | `^10.x`     | Battle-tested icon set (we use MaterialCommunityIcons).                  |
+| `eslint` + `@react-native/eslint-config`    | `^8 / 0.85` | RN-flavoured lint baseline.                                              |
+| `eslint-plugin-import`                      | `^2.31.x`   | Enforces the project's import ordering rules.                            |
+| `prettier`                                  | `2.8.x`     | Consistent formatting on every commit.                                   |
+| `husky` + `lint-staged`                     | `^9 / ^15`  | Run `eslint --fix` and `prettier --write` automatically on staged files. |
 
-```sh
-# Using npm
-npm run android
+## 4. Architecture Decisions
 
-# OR using Yarn
-yarn android
+### Feature-first folder structure
+
+Code is organized by **feature**, not by technical role:
+
+```
+src/features/books/
+├── hooks/        # screen-facing hooks (debounce, useBooks, useBookmarks)
+├── screens/      # Home + BookDetail
+├── services/     # API access for the books domain
+├── store/        # Zustand stores
+└── types/        # domain types
+```
+
+When the app grows (a `users` feature, a `lists` feature, …) each new feature
+is a self-contained slice. Cross-cutting code lives in `components/common`,
+`theme/`, `utils/`, etc.
+
+### Dedicated services layer
+
+Stores never call `axios` directly. Every network access goes through
+`features/books/services/booksService.ts`, which:
+
+- normalizes the raw Open Library `docs[]` shape into our domain `Book` type,
+- accepts an `AbortSignal` for cancellation,
+- exposes a `buildCoverUrl` helper so the UI never hand-builds image URLs.
+
+This makes the store testable in isolation (mock the service, not axios) and
+keeps API quirks (404 covers, missing fields) contained.
+
+### Custom hooks abstraction over stores
+
+Screens consume `useBooks()` and `useBookmarks()` rather than reaching into
+Zustand. The hooks:
+
+- read state through narrow selectors (`s => s.books`, etc.) so a change to
+  `error` does not re-render a list that only cares about `books`,
+- own the "debounce → fetch" effect once instead of duplicating it,
+- return a small, screen-friendly surface so screens stay declarative.
+
+If we ever migrate from Zustand to React Query (or anything else), only the
+hook implementations change — screens stay the same.
+
+## 5. Why Zustand over Redux Toolkit
+
+For an app of this scope, Zustand is the right tool:
+
+- **Significantly less boilerplate**: no actions, reducers, slices, or
+  `dispatch`. The store _is_ the state and the actions.
+- **First-class TypeScript ergonomics**: selectors infer their return types
+  automatically; no `RootState`/`AppDispatch` plumbing.
+- **Built-in `persist` middleware**: pairs cleanly with AsyncStorage via
+  `createJSONStorage` — used here for bookmark persistence.
+- **Smaller bundle footprint**: ~1 KB gzipped vs RTK's much larger surface.
+- **No provider tree pollution**: no `<Provider>` wrapper needed; stores can
+  even be read from outside React (e.g. inside utility functions).
+- For an app of this scope, RTK is over-engineering — its features (entity
+  adapters, RTK Query) shine in larger codebases.
+
+## 6. Folder Structure
+
+```
+mini-book-explorer/
+├── android/                          # Android native project
+├── ios/                              # iOS native project
+├── src/
+│   ├── api/
+│   │   ├── client.ts                 # Configured axios instance + interceptors
+│   │   └── endpoints.ts              # Centralized URL paths
+│   ├── components/
+│   │   ├── common/                   # Reusable UI primitives
+│   │   │   ├── Button.tsx
+│   │   │   ├── EmptyState.tsx
+│   │   │   ├── ErrorBoundary.tsx
+│   │   │   ├── ErrorView.tsx
+│   │   │   ├── Loader.tsx
+│   │   │   ├── SearchBar.tsx
+│   │   │   └── index.ts
+│   │   └── books/                    # Domain UI components
+│   │       ├── BookCard.tsx
+│   │       ├── BookCover.tsx
+│   │       ├── BookmarkButton.tsx
+│   │       └── index.ts
+│   ├── constants/
+│   │   └── config.ts                 # All magic numbers & strings live here
+│   ├── features/
+│   │   └── books/
+│   │       ├── hooks/                # useBooks, useBookmarks, useDebouncedValue
+│   │       ├── screens/              # HomeScreen, BookDetailScreen
+│   │       ├── services/             # booksService.ts
+│   │       ├── store/                # booksStore.ts, bookmarksStore.ts
+│   │       └── types/                # book.types.ts
+│   ├── navigation/
+│   │   ├── RootNavigator.tsx         # Native stack
+│   │   └── types.ts                  # RootStackParamList + global augmentation
+│   ├── theme/
+│   │   ├── colors.ts                 # Light + dark palettes
+│   │   ├── spacing.ts                # 4 px scale + radii
+│   │   ├── typography.ts             # Semantic type scale
+│   │   └── index.ts                  # `useTheme()` hook
+│   ├── utils/
+│   │   ├── errors.ts                 # ApiError + normalizeError
+│   │   ├── logger.ts                 # __DEV__-only console wrapper
+│   │   └── storage.ts                # Zustand AsyncStorage adapter
+│   └── App.tsx                       # SafeAreaProvider + Gesture + ErrorBoundary + Nav
+├── __tests__/
+├── .eslintrc.js
+├── .prettierrc.js
+├── .editorconfig
+├── babel.config.js                   # module-resolver for @/ aliases
+├── tsconfig.json                     # strict + noUncheckedIndexedAccess + paths
+├── package.json
+└── README.md
+```
+
+## 7. Setup
+
+### Prerequisites
+
+- **Node** ≥ 22.11
+- **Yarn** (Berry / 3.x or classic — both work)
+- **Watchman** (`brew install watchman`)
+- **Xcode** ≥ 15 with the iOS 17+ simulator runtimes
+- **CocoaPods** (`gem install cocoapods` or `bundle install`)
+- **Android Studio** with **Android SDK 34** + an emulator or a connected device
+- **Java 17** (matches the RN 0.85 toolchain)
+
+### Install
+
+```bash
+yarn install
 ```
 
 ### iOS
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
+```bash
+cd ios
+bundle install      # only the first time
 bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
+cd ..
 yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+### Android
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```bash
+yarn android
+```
 
-## Step 3: Modify your app
+The first Gradle/Cocoapods build can take several minutes — subsequent runs
+are incremental.
 
-Now that you have successfully run the app, let's make changes!
+## 8. Scripts
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+| Script              | What it does                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `yarn ios`          | Build + launch the iOS app in the default simulator.                               |
+| `yarn android`      | Build + launch the Android app on the active emulator/device.                      |
+| `yarn start`        | Start the Metro bundler.                                                           |
+| `yarn lint`         | Run ESLint over the project with `--max-warnings=0` (CI-grade strictness).         |
+| `yarn lint:fix`     | Auto-fix ESLint issues where possible.                                             |
+| `yarn typecheck`    | `tsc --noEmit` — passes with 0 errors under `strict` + `noUncheckedIndexedAccess`. |
+| `yarn format`       | Run Prettier over the source tree.                                                 |
+| `yarn format:check` | Verify formatting (useful in CI).                                                  |
+| `yarn test`         | Run Jest tests.                                                                    |
+| `yarn prepare`      | Husky bootstrap (runs automatically after `yarn install`).                         |
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+## 9. Challenges Faced
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+### Open Library returns inconsistent shapes
 
-## Congratulations! :tada:
+Many `docs[]` are missing `title`, `author_name`, `cover_i`, etc., and arrays
+are sometimes empty rather than absent. We handle this with a strict optional
+domain type (`Book`) and a `normalizeDoc` mapper in the service layer that
+collapses empty arrays to `undefined` and falls back to a sentinel `'Untitled'`
+when the title is missing. The UI then branches cleanly on presence.
 
-You've successfully run and modified your React Native App. :partying_face:
+### Cover images frequently 404
 
-### Now what?
+The Open Library covers CDN happily returns 404 / blank responses for old or
+obscure works. `BookCover` defends against this twice: first by checking
+whether `coverId` is even defined, then by listening on `<Image onError>` and
+flipping to a placeholder icon. Result: no broken image glyphs anywhere.
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+### Persisting Zustand to AsyncStorage
 
-# Troubleshooting
+Zustand's `persist` middleware needs a `StateStorage`-shaped adapter, and
+silent failures are notoriously hard to diagnose. `utils/storage.ts` wraps
+AsyncStorage with try/catch + logger reporting and pipes it through
+`createJSONStorage`, while `bookmarksStore` exposes `hasHydrated` so the UI
+can distinguish "no bookmarks yet" from "still loading".
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+### Cancelling in-flight requests when the user types fast
 
-# Learn More
+Without cancellation, results from yesterday's query can race ahead of
+results from today's keystroke. The store owns a single mutable
+`AbortController` reference; every call to `fetchBooks` aborts the previous
+controller before issuing a new request. The error normalizer recognizes
+`CanceledError` / `ERR_CANCELED` and short-circuits silently so users never
+see a "request cancelled" toast.
 
-To learn more about React Native, take a look at the following resources:
+### Type-safe navigation params
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+React Navigation's `useNavigation()` is generic-but-not-default-typed. We
+declare `RootStackParamList` once and augment the global
+`ReactNavigation.RootParamList` interface in `navigation/types.ts`. From that
+point on, `navigation.navigate('BookDetail', { book })` is fully type-checked
+everywhere — no per-screen generics required.
+
+## 10. Future Improvements
+
+- **React Query** for fetching, with cache invalidation, background refetch,
+  and stale-while-revalidate. The hook abstraction in this repo means the
+  swap is local to `useBooks`.
+- **Unit tests** with Jest + React Native Testing Library for the service
+  layer, store reducers, and screen interactions.
+- **Snapshot tests** for the Home and Detail screens.
+- **Deep linking** to `BookDetail` via the `key` parameter.
+- **Offline-first reading list** using AsyncStorage as a cache + a network
+  status banner.
+- **Internationalisation** with `react-i18next`. Strings already live in
+  `constants/config.ts`, so the migration is mechanical.
+- **Skeleton loaders** for the list and detail screens for perceived
+  performance.
+- **Hermes profiler & Flipper** integration for performance monitoring.
+
+## 11. License
+
+MIT © 2026 — Mini Book Explorer authors.
